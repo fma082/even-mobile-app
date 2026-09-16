@@ -15,9 +15,18 @@ export const haptics = {
   select: () => {
     if (enabled) Haptics.selectionAsync().catch(ignore);
   },
-  /** User approved a decision. */
-  approve: () => {
-    if (enabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(ignore);
+  /** Passing one step while scrubbing — the slider. Same primitive as `select`, different
+   *  intent: this one fires repeatedly, so it must stay the lightest thing available. */
+  tick: () => {
+    if (enabled) Haptics.selectionAsync().catch(ignore);
+  },
+  /**
+   * An action landing, synced to a visual beat. An impact rather than a success notification:
+   * the notification pattern is multi-part and cannot land on a single frame, which is exactly
+   * what a beat needs.
+   */
+  commit: () => {
+    if (enabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(ignore);
   },
 };
 

@@ -1,4 +1,10 @@
-import { StyleSheet } from 'react-native';
+import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { tokens } from '@/theme/tokens';
 
@@ -26,6 +32,16 @@ const styles = StyleSheet.create({
     borderColor: tokens.colors.borderStrong,
   },
   ghost: { backgroundColor: 'transparent' },
+  // The label stays mounted at zero opacity so the button keeps its width while it waits.
+  spinner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
 
 const variantStyle: Record<ButtonVariant, object> = {
@@ -40,6 +56,13 @@ const labelTone: Record<ButtonVariant, Tone> = {
   ghost: 'accent',
 };
 
+/** The indicator has to match the label it replaces. */
+const labelColor: Record<ButtonVariant, string> = {
+  primary: tokens.colors.accentOn,
+  secondary: tokens.colors.textPrimary,
+  ghost: tokens.colors.accent,
+};
+
 const iconTone: Record<ButtonVariant, IconTone> = {
   primary: 'onAccent',
   secondary: 'default',
@@ -51,6 +74,12 @@ export type ButtonProps = Omit<PressableScaleProps, 'children'> & {
   variant?: ButtonVariant;
   /** Trailing icon. */
   icon?: IconName;
+  /**
+   * The action is running. The label crossfades to an indicator, the button stops responding,
+   * and the press scale is held so the surface stays visibly committed. Without this, every
+   * async action looks broken on a slow connection.
+   */
+  pending?: boolean;
 };
 
 export function Button({
@@ -58,16 +87,27 @@ export function Button({
   variant = 'primary',
   icon,
   disabled,
+  pending = false,
   className,
   style,
   ...rest
 }: ButtonProps) {
+  const progress = useSharedValue(pending ? 1 : 0);
+
+  useEffect(() => {
+    progress.set(withTiming(pending ? 1 : 0, { duration: tokens.motion.duration.fast }));
+  }, [pending, progress]);
+
+  const labelStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.get() }));
+  const spinnerStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+
   return (
     <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: Boolean(disabled) }}
-      disabled={disabled}
+      accessibilityState={{ disabled: Boolean(disabled) || pending, busy: pending }}
+      disabled={disabled || pending}
+      held={pending}
       className={className}
       style={[
         styles.base,
@@ -76,10 +116,21 @@ export function Button({
         style,
       ]}
       {...rest}>
-      <Text variant="bodyMedium" tone={labelTone[variant]}>
-        {label}
-      </Text>
-      {icon ? <Icon name={icon} tone={iconTone[variant]} size={tokens.size.iconSm} /> : null}
+      <Animated.View style={labelStyle}>
+        <Text variant="bodyMedium" tone={labelTone[variant]}>
+          {label}
+        </Text>
+      </Animated.View>
+      {icon ? (
+        <Animated.View style={labelStyle}>
+          <Icon name={icon} tone={iconTone[variant]} size={tokens.size.iconSm} />
+        </Animated.View>
+      ) : null}
+      {pending ? (
+        <Animated.View style={[styles.spinner, spinnerStyle]} pointerEvents="none">
+          <ActivityIndicator size="small" color={labelColor[variant]} />
+        </Animated.View>
+      ) : null}
     </PressableScale>
   );
 }

@@ -65,26 +65,60 @@ const opacity = {
  * Motion. Everything answers a user action, except the presence `breath` (the ONE persistent
  * loop) and the decision chip `pulse`. Durations in ms.
  */
+const duration = { fast: 120, base: 220, slow: 420, breath: 3600, pulse: 1400 } as const;
+
+const spring = {
+  press: { damping: 22, stiffness: 340, mass: 0.6 },
+  /** Deliberately under-damped: the card overshoots slightly, then settles. */
+  surface: { damping: 15, stiffness: 130, mass: 1 },
+  presence: { damping: 14, stiffness: 90, mass: 1 },
+} as const;
+
+/**
+ * HOW a beat moves — where it starts and what carries it to rest. Separate from WHEN it fires
+ * (see `entrance` and `confirm` below), so retiming a screen never touches the motion vocabulary
+ * and a beat like `settle` is defined once and reused wherever something has to land.
+ *
+ * `fadeIn` is the progress point at which opacity reaches 1. Spring-driven beats reach it early
+ * so an overshoot does not make the opacity oscillate.
+ */
+type Beat = {
+  opacity?: number;
+  scale?: number;
+  translateY?: number;
+  fadeIn: number;
+  spring?: keyof typeof spring;
+  duration?: keyof typeof duration;
+};
+
+const beat = {
+  /** Swells into being. The co-pilot's presence. */
+  emerge: { opacity: 0, scale: 0.6, fadeIn: 1, spring: 'presence' },
+  /** Lifts into place. Text that follows something else. */
+  rise: { opacity: 0, translateY: 8, fadeIn: 1, duration: 'slow' },
+  /** Floats up and lands with a slight overshoot. Cards arriving. */
+  surface: { opacity: 0, translateY: 28, scale: 0.96, fadeIn: 0.5, spring: 'surface' },
+  /** Comes to rest from slightly too large — reads as landing, not growing. */
+  settle: { opacity: 0, scale: 1.08, fadeIn: 0.5, spring: 'surface' },
+  /** Just appears. For anything that must not compete. */
+  fade: { opacity: 0, fadeIn: 1, duration: 'base' },
+} as const satisfies Record<string, Beat>;
+
 const motion = {
-  duration: { fast: 120, base: 220, slow: 420, breath: 3600, pulse: 1400 },
+  duration,
   pressScale: 0.97,
-  spring: {
-    press: { damping: 22, stiffness: 340, mass: 0.6 },
-    /** Deliberately under-damped: the card overshoots slightly, then settles. */
-    surface: { damping: 15, stiffness: 130, mass: 1 },
-    presence: { damping: 14, stiffness: 90, mass: 1 },
-  },
-  entrance: {
-    greetingDelay: 320,
-    cardDelay: 640,
-    presenceFromScale: 0.6,
-    greetingRise: 8,
-    cardRise: 28,
-    cardFromScale: 0.96,
-  },
+  spring,
+  beat,
+  /** WHEN, on Home. Milliseconds from the start of the sequence. */
+  entrance: { presence: 0, greeting: 320, card: 640 },
+  /** WHEN, on the confirmation. */
+  confirm: { orb: 0, commit: 120, amount: 200, summary: 450, undo: 700 },
   breath: { scaleFrom: 0.94, scaleTo: 1.04, opacityFrom: 0.8, opacityTo: 1 },
   pulse: { opacityFrom: 0.5, scaleTo: 2.4 },
 } as const;
+
+export type BeatMotion = keyof typeof beat;
+export type { Beat };
 
 /**
  * Drop shadows, as RN style props rather than a `boxShadow` string.

@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,9 +11,12 @@ import { IconButton } from '@/components/ui/IconButton';
 import { PresenceOrb } from '@/components/ui/PresenceOrb';
 import { SecondaryRow } from '@/components/ui/SecondaryRow';
 import { Text } from '@/components/ui/Text';
-import { useHomeEntrance, useSurfaceEntrance } from '@/hooks/useHomeEntrance';
+import { useBeat, useTimeline, type Timeline } from '@/hooks/useChoreography';
 import { pendingDecisions, useAppStore } from '@/store/app';
 import { tokens } from '@/theme/tokens';
+
+/** When each beat of the entrance fires. The how lives in `motion.beat`. */
+const { presence, greeting, card } = tokens.motion.entrance;
 
 /**
  * Full-bleed backdrop, white falling to the sunken grey. It deliberately does NOT end on
@@ -25,7 +28,11 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const decisions = useAppStore((s) => s.decisions);
   const loadDecisions = useAppStore((s) => s.loadDecisions);
-  const { presenceStyle, greetingStyle, cardDelay, reduceMotion } = useHomeEntrance();
+  // One clock for the whole entrance: the decision card mounts only once its data arrives, and
+  // still has to land on the beat rather than restarting the sequence.
+  const timeline = useTimeline();
+  const presenceStyle = useBeat('emerge', presence, timeline);
+  const greetingStyle = useBeat('rise', greeting, timeline);
 
   useEffect(() => {
     loadDecisions();
@@ -57,7 +64,7 @@ export default function HomeScreen() {
         </Animated.View>
 
         {featured ? (
-          <Surfacing getDelay={cardDelay} reduceMotion={reduceMotion}>
+          <Surfacing timeline={timeline}>
             <DecisionCard
               decision={featured}
               onPress={() =>
@@ -96,18 +103,9 @@ function Header() {
   );
 }
 
-/** Mounts on the card's beat in the Home entrance sequence. */
-function Surfacing({
-  getDelay,
-  reduceMotion,
-  children,
-}: {
-  getDelay: () => number;
-  reduceMotion: boolean;
-  children: ReactNode;
-}) {
-  const [delay] = useState(getDelay);
-  const style = useSurfaceEntrance(delay, reduceMotion);
+/** Mounts on the card's beat in the Home entrance sequence, however late its data arrives. */
+function Surfacing({ timeline, children }: { timeline: Timeline; children: ReactNode }) {
+  const style = useBeat('surface', card, timeline);
   // Animated wrappers carry motion only; layout classes live on the inner View.
   return (
     <Animated.View style={[styles.stretch, style]}>

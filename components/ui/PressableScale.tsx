@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -29,6 +29,11 @@ export type PressableScaleProps = Omit<PressableProps, 'style'> & {
   /** Haptic fired on press-in; `false` for none. */
   haptic?: HapticKind | false;
   pressedScale?: number;
+  /**
+   * Hold the pressed scale after the finger lifts — for an action that is still running.
+   * The surface stays visibly committed instead of springing back as if nothing happened.
+   */
+  held?: boolean;
 };
 
 /**
@@ -47,6 +52,7 @@ export function PressableScale({
   pressedScale = tokens.motion.pressScale,
   style,
   containerStyle,
+  held = false,
   onPressIn,
   onPressOut,
   onFocus,
@@ -59,6 +65,12 @@ export function PressableScale({
 
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
+  // A held surface stays down even after the finger lifts, and springs back when it is released.
+  useEffect(() => {
+    if (reduceMotion) return;
+    scale.set(withSpring(held ? pressedScale : 1, tokens.motion.spring.press));
+  }, [held, pressedScale, reduceMotion, scale]);
+
   return (
     <Animated.View style={[containerStyle, animatedStyle]}>
       <Pressable
@@ -69,7 +81,7 @@ export function PressableScale({
           onPressIn?.(e);
         }}
         onPressOut={(e) => {
-          scale.set(withSpring(1, tokens.motion.spring.press));
+          if (!held) scale.set(withSpring(1, tokens.motion.spring.press));
           onPressOut?.(e);
         }}
         onFocus={(e) => {
