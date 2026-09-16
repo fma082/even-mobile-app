@@ -38,9 +38,10 @@ discrete presets was not needed.
 
 ---
 
-## Phase 1 — Motion foundations
+## Phase 1 — Motion foundations ✅
 
-Build the vocabulary *before* adding screens, so five screens do not each invent their own.
+Done 2026-09-16 (`f97eba9`), **not yet felt on a device**. Built the vocabulary before adding
+screens, so five screens do not each invent their own. See `DEV_STATE.md` → The motion system.
 
 **1.1 Motion tokens.** Extend the hand-authored `motion` group in `theme/tokens.ts` with a
 `confirm` choreography (beat delays, spring configs, count duration). Figma does not own these;

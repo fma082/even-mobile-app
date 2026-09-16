@@ -1,6 +1,6 @@
 # Even — development state
 
-Last updated: 2026-09-15 · branch `main` · https://github.com/fma082/even-mobile-app
+Last updated: 2026-09-16 · branch `main` · https://github.com/fma082/even-mobile-app
 
 This file records what is **not** recoverable by reading the code: why things are built the way
 they are, which traps cost time, what has actually been verified versus merely assumed, and the
@@ -13,7 +13,8 @@ For what the code does, read the code. For scope and roadmap, read `CLAUDE.md`.
 
 Home and the full decision flow (`decision/[id]` → `adjust` → `confirm`) are built and
 **verified end to end on an Android device** (Moto g75, 2026-09-15), including the
-Approve → Undo → back-to-pending cycle that proves reversibility is real. `onboarding/*`, `content/*`,
+Approve → Undo → back-to-pending cycle that proves reversibility is real. The motion
+foundations (Plan phase 1) are in but **not yet felt on a device**. `onboarding/*`, `content/*`,
 `paywall`, `cashflow` and `learn` are still `Placeholder` stubs, present so every route can be
 walked. The copilot LLM is **not** wired — `services/copilot.ts` returns mock data behind the
 interface the UI depends on.
@@ -33,6 +34,7 @@ The app ships in **English**. Working conversation is in Spanish; product copy i
 | **Design system** | `Text` `Button` `Card` `Chip` `IconButton` `SecondaryRow` `TabBar` `Icon` `PressableScale` `PresenceOrb` `PulseDot` `GradientText` |
 | **Decision** | `DecisionCard` `EvidenceList` · routes `decision/[id]` (B), `adjust` (C), `confirm` (D) |
 | **Data** | `services/copilot.ts` (mock, in-memory) · `store/app.ts` (zustand) · `types/decision.ts` |
+| **Motion** | `hooks/useChoreography.ts` — `useTimeline` · `useBeat` · `useBeatHaptic` |
 | **Theme** | `tokens/even-tokens.json` → `scripts/build-tokens.ts` → `theme/tokens.generated.{ts,json}` → `theme/tokens.ts` |
 | **Stubs** | onboarding ×5 · `content/[slug]` · `paywall` · `cashflow` · `learn` · `settings` |
 
@@ -110,6 +112,44 @@ reversibility that depends on catching a timed banner is theatrical. Consequence
 The in-progress amount lives in `store.draftAmounts[id]`, not in route params, so the sheet can
 hand the value back to screen B and **closing the sheet without confirming changes nothing
 real**. Approving clears the draft, so undo restores the proposal rather than a half-made edit.
+
+---
+
+## The motion system
+
+Entrances are sequences of named beats. Two token groups, deliberately separate:
+
+| Group | Answers | Example |
+| --- | --- | --- |
+| `motion.beat` | **how** a beat moves | `settle` = scale 1.08 → 1 with a fade |
+| `motion.entrance`, `motion.confirm` | **when** each beat fires | `confirm.amount` = 200 ms |
+
+Retiming a screen therefore never touches the motion vocabulary, and `settle` is defined once
+for anything that has to land.
+
+`hooks/useChoreography.ts` exposes three things:
+
+- `useBeat(motion, at?, timeline?)` → an animated style
+- `useBeatHaptic(kind, at, timeline?)` → fires a haptic once, on a beat
+- `useTimeline()` → a shared clock
+
+**Not one hook returning every style.** That would need `useSharedValue` and `useAnimatedStyle`
+in a loop over a config object, which breaks the rules of hooks and falls apart when the config
+changes between renders. One static `useBeat` per beat keeps the hook count fixed.
+
+**The timeline is optional, and that is the point.** Without one, a beat times from its own
+mount — right for a screen whose content arrives together, like the confirmation. With one, a
+late-mounting beat reads the elapsed time and shortens its own delay, which is how Home's
+decision card lands on the beat despite waiting for data. This replaced a `cardDelay()` hack
+where the parent computed the remainder and passed it down as a prop.
+
+`fadeIn` is the subtle field: the progress point at which opacity reaches 1. Spring-driven beats
+set it to 0.5, because with an overshoot a full-range opacity interpolation visibly oscillates.
+
+Haptics (`lib/haptics.ts`): `press`, `select`, `tick` (scrubbing — fires repeatedly, so it stays
+the lightest primitive available) and `commit` (an *impact*, because a success notification is a
+multi-part pattern that cannot land on a single frame). Reduced motion does **not** silence
+haptics: the preference is about movement, not feedback.
 
 ---
 
@@ -228,6 +268,9 @@ Rebuild only for new native modules or config-plugin changes. JS and TS changes 
 | ✅ Pressable surfaces render on Android | confirmed on a Moto g75 after the `PressableScale` rewrite |
 | ✅ The whole decision flow B → C → D | walked on a Moto g75, including Approve → Undo → back to pending |
 | ✅ The @expo/ui Slider in Adjust | mounts and drags; share and remainder recalculate live |
+| ⚠️ Home's entrance after the `useBeat` refactor | pure refactor, values preserved; not felt on a device |
+| ⚠️ `Button` `pending` | implemented but **nothing sets it yet** — see open item 1 |
+| ⚠️ `tick` / `commit` haptics | defined, never fired |
 | ⚠️ Wordmark gradient on native | looks blue-violet on Android; not confirmed as a gradient |
 | ⚠️ Reduced-motion behaviour | coded, never exercised |
 | ❌ iOS device/simulator | no full Xcode on this machine — only Command Line Tools |
@@ -236,21 +279,45 @@ Rebuild only for new native modules or config-plugin changes. JS and TS changes 
 
 ## Open items
 
-1. **Tracking units disagree with Figma.** The export writes `-0.3%`, which as a true percentage
+1. **`Button`'s `pending` state is implemented but unwired.** Nothing sets it. The obvious first
+   consumer is Approve in `app/decision/[id].tsx` — `approveDecision` is async and the button
+   currently does nothing while it waits. Roughly three lines; it was left out because phase 1
+   was scoped to foundations.
+2. **Tracking units disagree with Figma.** The export writes `-0.3%`, which as a true percentage
    of a 32px display is −0.096dp (invisible). It is read as −0.3dp. Fix the unit in Tokens Studio
    so source and app agree, then `npm run tokens`.
-2. **`canvas` and `surface` are 1.5% apart** (`#FAFBFC` / `#FFFFFF`), so a gradient between them
+3. **`canvas` and `surface` are 1.5% apart** (`#FAFBFC` / `#FFFFFF`), so a gradient between them
    can never be seen. Home's backdrop ends on `surface-sunken` as a workaround. A dedicated
    `bg.gradient` token pair would be the real fix.
-3. **The tab bar sits ~2% lighter** than the content above it (`#FAFBFC` vs `#F5F5F7`), separated
+4. **The tab bar sits ~2% lighter** than the content above it (`#FAFBFC` vs `#F5F5F7`), separated
    by the `border-subtle` hairline. Reads as a deliberate bar; revisit if it looks wrong.
-4. **`moti` is still in `package.json` but unused.** Its tslib interop crashed Expo Router's
+5. **`moti` is still in `package.json` but unused.** Its tslib interop crashed Expo Router's
    static web render, so `PulseDot` moved to plain Reanimated. Safe to uninstall.
-5. **The repo folder is `Even-moble-app`** (typo) while the GitHub repo is `even-mobile-app`.
+6. **The repo folder is `Even-moble-app`** (typo) while the GitHub repo is `even-mobile-app`.
    Harmless; git does not care.
-6. Real LLM wiring. `services/copilot.ts` has the security notes: a key in `extra` ships inside
+7. Real LLM wiring. `services/copilot.ts` has the security notes: a key in `extra` ships inside
    the bundle and is extractable, so route through a proxy before release. The model may only
    **explain and propose** — every action goes through a user-approved, reversible Decision.
+
+---
+
+## Picking this back up
+
+The project pauses at a clean point: everything is committed and pushed, `main` is even with
+origin, and the last device check passed.
+
+**First, confirm phase 1 did not change how Home feels.** It was a pure refactor with every
+value preserved, so any difference is a regression, not an improvement. Reload the dev build
+and watch the entrance: presence swells, greeting rises, the card floats up and lands.
+
+**Then continue with `PLAN.md` phase 2** — the confirmation choreography. Everything it needs
+exists: the `settle` beat, `useBeatHaptic('commit', …)`, and the five delays in
+`motion.confirm`. Wiring `Button` `pending` (open item 1) belongs with it.
+
+**One thing to re-think when you get there.** The plan says undo makes "the amount return to
+zero". That was written before the decision that Even never moves money. Nothing ever left, so
+the amount does not count down — it *leaves the plan*. The reversal beat needs a different
+gesture than the one written down.
 
 ---
 
