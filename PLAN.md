@@ -40,7 +40,7 @@ discrete presets was not needed.
 
 ## Phase 1 — Motion foundations ✅
 
-Done 2026-09-16 (`f97eba9`), **not yet felt on a device**. Built the vocabulary before adding
+Done 2026-09-16 (`f97eba9`), felt on a Moto g75 on 2026-12-17 with no regression on Home. Built the vocabulary before adding
 screens, so five screens do not each invent their own. See `DEV_STATE.md` → The motion system.
 
 **1.1 Motion tokens.** Extend the hand-authored `motion` group in `theme/tokens.ts` with a
@@ -62,9 +62,9 @@ feels broken on a slow connection.
 
 ---
 
-## Phase 2 — The confirmation moment (screen D)
+## Phase 2 — The confirmation moment (screen D) ✅
 
-The centrepiece. Replace the static receipt with a sequence, roughly 900 ms end to end:
+Built 2026-12-17, **not yet felt on a device**. The centrepiece. Replace the static receipt with a sequence, roughly 900 ms end to end:
 
 | Beat | What happens | Why |
 | --- | --- | --- |
@@ -72,14 +72,18 @@ The centrepiece. Replace the static receipt with a sequence, roughly 900 ms end 
 | ~120 ms | **Haptic `commit`** on the orb's peak | the physical beat lands with the visual one |
 | ~200 ms | **The amount settles** — scale + fade, carried from B | the same figure travels between screens, so the result reads as continuous rather than newly announced |
 | ~450 ms | **The summary rises** in the co-pilot's voice | the explanation follows the fact, never precedes it |
+| ~575 ms | **The next step rises** | a different speech act from the summary — it asks rather than reports — so it gets its own beat |
 | ~700 ms | **Undo fades in last** | present and permanent, but not competing with the result |
 
 Undo deliberately arrives last and then simply stays — no countdown, no pulsing, nothing that
 implies it is expiring. Its prominence comes from being permanently there, which is the whole
 point.
 
-**Undoing gets its own beat**: the amount returns to zero and the orb dims — the reversal is
-shown, not just stated. Then back to Home, where the decision is pending again.
+**Undoing gets its own beat**, played only once the revert is confirmed: the amount **lifts out
+of the plan** — the mirror of `settle`, rising a touch, growing slightly and fading — and the orb
+dims. A light `tick`, not `commit`: it acknowledges, it is not a second commitment. It never
+counts down to zero, because Even never moved anything; nothing returns, the figure simply
+leaves the plan. Then back to Home, where the decision is pending again.
 
 ---
 
@@ -163,10 +167,15 @@ plainly. Worth building last, when there is enough product for the value to be s
    end of the confirmation. Even prepares and remembers; the user executes in their own world.
    D therefore ends in a **state**, not an action. A confirmable instruction is a later phase,
    and reads as "coming soon" in the case study.
-6. **The confirmation copy is fixed** (`3b86bcb`+): headline *"It's in your plan."*, summary
-   *"$3,100 set aside in your plan…"*, next step *"Move it when you're ready."* `summary` and
-   `nextStep` are separate fields on `DecisionOutcome` because they are different speech acts —
-   one reports, one asks — and Phase 2 gives each its own beat.
+6. **The confirmation copy is fixed.** D reads, top to bottom: the amount (*$3,100*), headline
+   *"It's in your plan."*, summary *"Your reserve would cover three months of tax."* (the
+   proposal's `result`), next step *"Move it when you're ready."* The summary does **not**
+   repeat the amount — the large figure already carries it. `summary` and `nextStep` are separate
+   fields on `DecisionOutcome` because they are different speech acts — one reports, one asks —
+   and Phase 2 gives each its own beat.
+7. **A failed undo is never silent.** It is the user's money. D says *"Couldn't undo that. Try
+   again."* in place of the caption, calm (`text-secondary`, no alarm colour, no apology), the
+   button returns for another try, and the reversal does not play.
 
 ## Still open
 

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +31,7 @@ export default function DecisionScreen() {
   const draft = useAppStore((s) => (id ? s.draftAmounts[id] : undefined));
   const approveDecision = useAppStore((s) => s.approveDecision);
   const ignoreDecision = useAppStore((s) => s.ignoreDecision);
+  const [approving, setApproving] = useState(false);
 
   // Deep links land here without the list having been fetched.
   useEffect(() => {
@@ -51,8 +52,11 @@ export default function DecisionScreen() {
   const amount = draft ?? adjustable.amount;
 
   const onApprove = async () => {
+    setApproving(true);
     const outcome = await approveDecision(decision.id, amount);
+    // On success the screen is replaced, so only a failure needs the button back.
     if (outcome) router.replace('/decision/confirm');
+    else setApproving(false);
   };
 
   const onIgnore = async () => {
@@ -107,7 +111,7 @@ export default function DecisionScreen() {
         </Card>
 
         <View className="gap-8">
-          <Button label="Approve" icon="approve" onPress={onApprove} />
+          <Button label="Approve" icon="approve" pending={approving} onPress={onApprove} />
           <Button
             label="Adjust the amount"
             variant="secondary"

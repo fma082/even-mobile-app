@@ -1,6 +1,5 @@
 import Constants from 'expo-constants';
 
-import { formatMoney } from '@/lib/format';
 import type { Decision, DecisionOutcome } from '@/types/decision';
 
 export type CopilotContext = { decisionId?: string };
@@ -103,8 +102,9 @@ export async function approveDecision(id: string, amount?: number): Promise<Deci
 
   return {
     decision,
-    // "in your plan" is load-bearing: Even recorded a commitment, it did not move money.
-    summary: `${formatMoney(approvedAmount)} set aside in your plan. ${decision.proposal.result}`,
+    // The amount is not repeated here: the confirmation already carries it, large, and the
+    // headline ("It's in your plan.") says what happened. This is only what it gets the user.
+    summary: decision.proposal.result,
     nextStep: "Move it when you're ready.",
     reversible: true,
   };

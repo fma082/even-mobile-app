@@ -48,6 +48,8 @@ const size = {
   iconButton: 40,
   focusRing: 2,
   orb: 136,
+  /** The orb on the confirmation: present, but the amount is the subject there. */
+  orbSm: 64,
   wordmarkHeight: 34,
   tabBarHeight: 56,
   tabBarFade: 24,
@@ -72,6 +74,12 @@ const spring = {
   /** Deliberately under-damped: the card overshoots slightly, then settles. */
   surface: { damping: 15, stiffness: 130, mass: 1 },
   presence: { damping: 14, stiffness: 90, mass: 1 },
+  /**
+   * The orb's acknowledgement on the confirmation. Tuned so its single overshoot PEAKS at
+   * ~125 ms (ζ ≈ 0.34, ω ≈ 26.5 rad/s → t = π/ω_d), which is where `confirm.commit` lands the
+   * haptic. Retiming one means retiming the other.
+   */
+  acknowledge: { damping: 18, stiffness: 700, mass: 1 },
 } as const;
 
 /**
@@ -81,6 +89,9 @@ const spring = {
  *
  * `fadeIn` is the progress point at which opacity reaches 1. Spring-driven beats reach it early
  * so an overshoot does not make the opacity oscillate.
+ *
+ * Exits are beats played BACKWARDS (`useReverseBeat`): the same shape then describes where the
+ * element ends up instead of where it starts.
  */
 type Beat = {
   opacity?: number;
@@ -102,6 +113,17 @@ const beat = {
   settle: { opacity: 0, scale: 1.08, fadeIn: 0.5, spring: 'surface' },
   /** Just appears. For anything that must not compete. */
   fade: { opacity: 0, fadeIn: 1, duration: 'base' },
+  /** Appears and brightens once — the single overshoot is the peak. The co-pilot acknowledging. */
+  acknowledge: { opacity: 0, scale: 0.8, fadeIn: 0.5, spring: 'acknowledge' },
+  /**
+   * EXIT, played backwards. The mirror of `settle`: rises a touch, grows slightly and fades.
+   * Something leaving the plan — not counting down, because nothing ever moved.
+   */
+  lift: { opacity: 0, scale: 1.04, translateY: -4, fadeIn: 1, duration: 'slow' },
+  /** EXIT, played backwards. Dims without leaving — the co-pilot is still here. */
+  dim: { opacity: 0.4, fadeIn: 1, duration: 'slow' },
+  /** EXIT, played backwards. Leaves alongside `lift` — same duration — without moving. */
+  recede: { opacity: 0, fadeIn: 1, duration: 'slow' },
 } as const satisfies Record<string, Beat>;
 
 const motion = {
@@ -111,8 +133,23 @@ const motion = {
   beat,
   /** WHEN, on Home. Milliseconds from the start of the sequence. */
   entrance: { presence: 0, greeting: 320, card: 640 },
-  /** WHEN, on the confirmation. */
-  confirm: { orb: 0, commit: 120, amount: 200, summary: 450, undo: 700 },
+  /**
+   * WHEN, on the confirmation. The fact first (orb, amount), then the co-pilot's report, then
+   * its ask, and undo last: present and permanent, never competing with the result.
+   */
+  confirm: {
+    orb: 0,
+    commit: 120,
+    amount: 200,
+    summary: 450,
+    nextStep: 575,
+    undo: 700,
+    /**
+     * Undo, from the moment the revert is confirmed. The amount lifts and the orb dims
+     * together, then Home — once the lift has finished.
+     */
+    reversal: { home: duration.slow },
+  },
   breath: { scaleFrom: 0.94, scaleTo: 1.04, opacityFrom: 0.8, opacityTo: 1 },
   pulse: { opacityFrom: 0.5, scaleTo: 2.4 },
 } as const;

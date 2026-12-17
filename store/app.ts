@@ -27,7 +27,8 @@ type AppState = {
   loadDecisions: () => Promise<void>;
   approveDecision: (id: string, amount?: number) => Promise<DecisionOutcome | null>;
   ignoreDecision: (id: string) => Promise<void>;
-  undoDecision: (id: string) => Promise<void>;
+  /** Resolves `true` only if the revert actually happened — screens animate it on that. */
+  undoDecision: (id: string) => Promise<boolean>;
 };
 
 /** Decisions still waiting on the user. */
@@ -97,8 +98,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
         decisions: s.decisions.map((d) => (d.id === id ? decision : d)),
         lastOutcome: s.lastOutcome?.decision.id === id ? null : s.lastOutcome,
       }));
+      return true;
     } catch {
       // Same: keep showing it as resolved rather than claiming a revert that did not happen.
+      return false;
     }
   },
 }));

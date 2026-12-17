@@ -52,7 +52,9 @@ export default function RootLayout() {
           <Stack.Screen name="(onboarding)" />
           <Stack.Screen name="decision/[id]" />
           <Stack.Screen name="decision/adjust" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="decision/confirm" />
+          {/* A state reached by `replace`, not a deeper screen: it fades in, so the
+              confirmation choreography is the only movement on arrival. */}
+          <Stack.Screen name="decision/confirm" options={{ animation: 'fade' }} />
           <Stack.Screen name="content/[slug]" />
           <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
         </Stack>

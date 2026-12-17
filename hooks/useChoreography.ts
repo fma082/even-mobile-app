@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   cancelAnimation,
   Easing,
@@ -74,23 +74,81 @@ export function useBeat(motion: BeatMotion, at = 0, timeline?: Timeline) {
     return () => cancelAnimation(progress);
   }, [reduceMotion, at, timeline, mountedAt, spec, progress]);
 
-  return useAnimatedStyle(() => {
-    const p = progress.get();
-    const transform = [];
-    if (spec.translateY !== undefined) {
-      transform.push({ translateY: interpolate(p, [0, 1], [spec.translateY, 0]) });
+  return useAnimatedStyle(() => beatStyle(spec, progress.get()));
+}
+
+/**
+ * A beat played BACKWARDS, on demand: from rest to the beat's starting state. This is how
+ * exits are made — `lift` is the mirror of `settle` because it IS a settle, reversed.
+ *
+ * Unlike `useBeat` it does not fire on mount; the caller decides when, with `play()`. Reduced
+ * motion jumps straight to the end state.
+ */
+export function useReverseBeat(motion: BeatMotion) {
+  const reduceMotion = useReducedMotion();
+  const spec: Beat = tokens.motion.beat[motion];
+  const progress = useSharedValue(1);
+
+  useEffect(() => () => cancelAnimation(progress), [progress]);
+
+  const play = useCallback(() => {
+    progress.set(
+      reduceMotion
+        ? 0
+        : withTiming(0, {
+            duration: tokens.motion.duration[spec.duration ?? 'base'],
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
+  }, [reduceMotion, spec, progress]);
+
+  const style = useAnimatedStyle(() => beatStyle(spec, progress.get()));
+  return { style, play };
+}
+
+/** Where a beat stands at progress `p` — 0 is its starting state, 1 is rest. */
+function beatStyle(spec: Beat, p: number) {
+  'worklet';
+  const transform = [];
+  if (spec.translateY !== undefined) {
+    transform.push({ translateY: interpolate(p, [0, 1], [spec.translateY, 0]) });
+  }
+  if (spec.scale !== undefined) {
+    transform.push({ scale: interpolate(p, [0, 1], [spec.scale, 1]) });
+  }
+  return {
+    opacity:
+      spec.opacity === undefined
+        ? 1
+        : interpolate(p, [0, spec.fadeIn], [spec.opacity, 1], Extrapolation.CLAMP),
+    transform,
+  };
+}
+
+/**
+ * Whether a beat's moment has come — for anything that must not respond before it is seen,
+ * like a control that fades in late. Reduced motion renders every end state at once, so it is
+ * reached immediately.
+ */
+export function useBeatReached(at: number, timeline?: Timeline): boolean {
+  const reduceMotion = useReducedMotion();
+  const [mountedAt] = useState(() => Date.now());
+  const [reached, setReached] = useState(reduceMotion || at === 0);
+
+  useEffect(() => {
+    if (reached) return;
+    if (reduceMotion) {
+      setReached(true);
+      return;
     }
-    if (spec.scale !== undefined) {
-      transform.push({ scale: interpolate(p, [0, 1], [spec.scale, 1]) });
-    }
-    return {
-      opacity:
-        spec.opacity === undefined
-          ? 1
-          : interpolate(p, [0, spec.fadeIn], [spec.opacity, 1], Extrapolation.CLAMP),
-      transform,
-    };
-  });
+    const id = setTimeout(
+      () => setReached(true),
+      remainingDelay(at, timeline?.startedAt ?? mountedAt),
+    );
+    return () => clearTimeout(id);
+  }, [reached, reduceMotion, at, timeline, mountedAt]);
+
+  return reached;
 }
 
 /**
